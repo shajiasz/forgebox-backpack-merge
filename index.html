@@ -1,0 +1,2453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ForgeBox: Backpack Merge</title>
+<meta name="description" content="ForgeBox: Backpack Merge is a forge-themed backpack inventory roguelite. Pack, rotate, and merge gear, then watch your blacksmith auto-battle through 10 waves.">
+<meta property="og:title" content="ForgeBox: Backpack Merge">
+<meta property="og:image" content="/og.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="any">
+<style>
+:root {
+  --bg-deep: #100c0a;
+  --bg-panel: #1c1511;
+  --bg-card: #261c16;
+  --border-bronze: #7a4e26;
+  --border-bright: #d4964f;
+  --amber: #ff942e;
+  --amber-glow: #ffd166;
+  --cyan: #48e5ff;
+  --violet: #c084fc;
+  --green: #4ade80;
+  --red: #f87171;
+  --text-main: #f7ead9;
+  --text-dim: #b89f86;
+  --t1: #e2e8f0;
+  --t2: #4ade80;
+  --t3: #38bdf8;
+  --t4: #c084fc;
+  --t5: #fb923c;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  background: radial-gradient(circle at 50% 15%, #2b1a10 0%, #100c0a 68%);
+  color: var(--text-main);
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  overflow: hidden;
+  touch-action: none;
+}
+#app {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #17100c 0%, #120d0a 100%);
+  overflow: hidden;
+}
+.pane { display: contents; }
+
+.hud {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 10px;
+  background: linear-gradient(180deg, #271a12 0%, #1b120d 100%);
+  border-bottom: 1px solid rgba(212,150,79,0.3);
+  gap: 6px; flex-shrink: 0; z-index: 5;
+  order: 1;
+}
+.hud-group { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; }
+.pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 8px; border-radius: 99px;
+  background: rgba(16,12,10,0.75);
+  border: 1px solid rgba(212,150,79,0.32);
+  font-size: 12px; font-weight: 700; white-space: nowrap;
+}
+.pill-wave { color: var(--amber-glow); border-color: rgba(255,148,46,0.5); }
+.pill-gold { color: #ffd166; }
+.pill-hp { color: #fca5a5; }
+.pill-sh { color: var(--cyan); }
+.icon-btn {
+  min-width: 28px; height: 28px; border-radius: 8px;
+  border: 1px solid rgba(212,150,79,0.35);
+  background: #291c14; color: var(--text-main);
+  font-size: 12px; font-weight: 700; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 6px;
+}
+.icon-btn:active { transform: scale(0.94); }
+.icon-btn.active { background: #5a3415; border-color: var(--amber); color: var(--amber-glow); }
+
+.arena-wrap {
+  position: relative;
+  width: 100%;
+  height: clamp(150px, 24dvh, 208px);
+  flex-shrink: 0;
+  background: #140d0a;
+  border-bottom: 2px solid #5a381b;
+  overflow: hidden;
+  order: 2;
+}
+#battleCanvas { width: 100%; height: 100%; display: block; }
+.arena-badge {
+  position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+  padding: 2px 10px; border-radius: 99px;
+  background: rgba(16,11,8,0.78);
+  border: 1px solid rgba(255,148,46,0.45);
+  font-size: 11px; font-weight: 700; color: var(--amber-glow);
+  pointer-events: none; letter-spacing: 0.4px;
+  max-width: 92%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.grid-section {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px 4px;
+  position: relative;
+  background: radial-gradient(circle at 50% 45%, rgba(122,78,38,0.16) 0%, transparent 72%);
+  order: 3;
+}
+.grid-frame {
+  position: relative;
+  padding: 6px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #2d1f16 0%, #19110c 100%);
+  border: 2px solid #7a4e26;
+  box-shadow: inset 0 0 18px rgba(0,0,0,0.75), 0 6px 20px rgba(0,0,0,0.55);
+}
+.grid-board {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, var(--cell, 52px));
+  grid-template-rows: repeat(5, var(--cell, 52px));
+  gap: var(--gap, 4px);
+}
+.cell {
+  width: var(--cell, 52px);
+  height: var(--cell, 52px);
+  border-radius: 8px;
+  position: relative;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+.cell.unlocked {
+  background: linear-gradient(180deg, #261b14 0%, #1c140f 100%);
+  border: 1px solid rgba(212,150,79,0.28);
+  box-shadow: inset 0 2px 6px rgba(0,0,0,0.55);
+}
+.cell.locked {
+  background: repeating-linear-gradient(45deg, #16100d, #16100d 5px, #1d1510 5px, #1d1510 10px);
+  border: 1px dashed rgba(122,78,38,0.35);
+  display: flex; align-items: center; justify-content: center;
+  color: rgba(184,159,134,0.32); font-size: 14px;
+}
+.cell.just-unlocked { animation: cellUnlock 0.7s ease-out; }
+@keyframes cellUnlock {
+  0% { transform: scale(0.75); box-shadow: 0 0 20px var(--amber); border-color: var(--amber-glow); }
+  100% { transform: scale(1); }
+}
+.cell.preview-valid { background: rgba(74,222,128,0.25) !important; border-color: #4ade80 !important; }
+.cell.preview-merge { background: rgba(255,209,102,0.35) !important; border-color: #ffd166 !important; box-shadow: 0 0 12px rgba(255,209,102,0.6) !important; }
+.cell.preview-bad { background: rgba(248,113,113,0.25) !important; border-color: #f87171 !important; }
+
+#itemsLayer, #resonanceSvg {
+  position: absolute;
+  inset: 6px;
+  pointer-events: none;
+}
+#resonanceSvg { z-index: 6; overflow: visible; }
+#itemsLayer { z-index: 4; }
+
+.placed-item {
+  position: absolute;
+  pointer-events: auto;
+  cursor: grab;
+  border-radius: 9px;
+  transition: transform 0.12s, box-shadow 0.15s;
+}
+.placed-item.dragging-src { opacity: 0.25; }
+.placed-item.selected { z-index: 8; filter: drop-shadow(0 0 7px rgba(255,209,102,0.8)); }
+.placed-item.trigger-pulse { animation: itemPulse 0.28s ease-out; }
+@keyframes itemPulse {
+  0% { transform: scale(1); filter: brightness(1.9) drop-shadow(0 0 10px #ffd166); }
+  50% { transform: scale(1.07); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+.placed-item.merge-pop { animation: mergePop 0.42s cubic-bezier(0.2, 1.35, 0.4, 1); }
+@keyframes mergePop {
+  0% { transform: scale(0.65); filter: brightness(2.2); }
+  60% { transform: scale(1.12); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+.item-cell-bg {
+  position: absolute;
+  border-radius: 8px;
+  border: 2px solid var(--tier-color, #e2e8f0);
+  background: linear-gradient(155deg, rgba(58,41,28,0.95) 0%, rgba(28,19,14,0.96) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 3px 8px rgba(0,0,0,0.45);
+  overflow: hidden;
+}
+.item-cd-fill {
+  position: absolute;
+  left: 0; right: 0; bottom: 0; height: 0%;
+  background: linear-gradient(0deg, rgba(255,148,46,0.42) 0%, rgba(255,209,102,0.22) 100%);
+  pointer-events: none;
+  transition: height 0.06s linear;
+}
+.item-icon-center {
+  position: absolute;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+.tier-pip {
+  position: absolute;
+  top: 2px; right: 3px;
+  font-size: 10px; font-weight: 900;
+  padding: 0 4px; border-radius: 5px;
+  background: rgba(12,8,6,0.85);
+  color: var(--tier-color, #fff);
+  border: 1px solid var(--tier-color, #fff);
+  line-height: 14px;
+  pointer-events: none;
+}
+.buff-pip {
+  position: absolute;
+  bottom: 2px; left: 3px;
+  font-size: 9px; font-weight: 800;
+  padding: 0 3px; border-radius: 4px;
+  background: rgba(255,148,46,0.9);
+  color: #1a0f08;
+  line-height: 13px;
+  pointer-events: none;
+}
+
+.inspector {
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 10px;
+  background: #1d140f;
+  border-top: 1px solid rgba(212,150,79,0.25);
+  border-bottom: 1px solid rgba(212,150,79,0.2);
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; flex-shrink: 0;
+  order: 4;
+}
+.insp-info { flex: 1; min-width: 0; }
+.insp-title { font-size: 12px; font-weight: 800; display: flex; align-items: center; gap: 5px; }
+.insp-desc { font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.insp-actions { display: flex; gap: 5px; flex-shrink: 0; }
+.mini-btn {
+  padding: 5px 8px; border-radius: 7px;
+  border: 1px solid rgba(212,150,79,0.45);
+  background: #2e2017; color: var(--text-main);
+  font-size: 11px; font-weight: 700; cursor: pointer;
+}
+.mini-btn:active { transform: scale(0.95); }
+.mini-btn.sell { border-color: rgba(248,113,113,0.5); color: #fca5a5; }
+.mini-btn.rot { border-color: rgba(72,229,255,0.5); color: var(--cyan); }
+
+.right-dock {
+  flex-shrink: 0;
+  padding: 6px 8px 8px;
+  background: linear-gradient(180deg, #1b130e 0%, #120c09 100%);
+  display: flex; flex-direction: column; gap: 6px;
+  order: 5;
+}
+.shop-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.shop-card {
+  position: relative;
+  height: clamp(60px, 9.2dvh, 74px);
+  border-radius: 10px;
+  background: linear-gradient(160deg, #2b1e16 0%, #1c140f 100%);
+  border: 1.5px solid rgba(212,150,79,0.38);
+  padding: 5px 6px;
+  display: flex; flex-direction: column; justify-content: space-between;
+  cursor: grab;
+  transition: transform 0.12s, border-color 0.15s;
+}
+.shop-card:active { transform: scale(0.97); }
+.shop-card.sold { opacity: 0.3; pointer-events: none; justify-content: center; align-items: center; }
+.shop-card.cant-afford { border-color: rgba(248,113,113,0.35); }
+.shop-card.merge-hint {
+  border-color: var(--amber-glow);
+  box-shadow: 0 0 10px rgba(255,209,102,0.35);
+}
+.shop-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.shop-name { font-size: 11px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-mid { display: flex; align-items: center; justify-content: space-between; }
+.shop-price { font-size: 11px; font-weight: 800; color: #ffd166; }
+.shape-mini { display: grid; gap: 1.5px; }
+.shape-dot { width: 5px; height: 5px; border-radius: 1.5px; background: rgba(255,255,255,0.12); }
+.shape-dot.on { background: var(--amber-glow); }
+
+.sell-zone {
+  height: 34px;
+  border-radius: 9px;
+  border: 1.5px dashed rgba(248,113,113,0.55);
+  background: rgba(80, 24, 20, 0.35);
+  color: #fca5a5;
+  font-size: 12px;
+  font-weight: 800;
+  display: flex; align-items: center; justify-content: center;
+  letter-spacing: 0.3px;
+}
+.sell-zone.hot {
+  background: rgba(248,113,113,0.22);
+  border-color: #f87171;
+  box-shadow: 0 0 12px rgba(248,113,113,0.35);
+}
+
+.left-dock {
+  flex-shrink: 0;
+  padding: 6px 8px 8px;
+  background: linear-gradient(180deg, #1b130e 0%, #120c09 100%);
+  display: flex; flex-direction: column; gap: 6px;
+  order: 6;
+}
+.action-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.35fr;
+  gap: 6px;
+}
+.btn {
+  height: clamp(33px, 4.8dvh, 40px); border-radius: 10px;
+  border: 1px solid rgba(212,150,79,0.45);
+  background: linear-gradient(180deg, #332218 0%, #241810 100%);
+  color: var(--text-main);
+  font-size: 12px; font-weight: 800;
+  cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  padding: 0 6px;
+}
+.btn { white-space: nowrap; }
+.btn:active { transform: scale(0.96); }
+.btn:disabled { opacity: 0.42; pointer-events: none; }
+.btn-primary {
+  background: linear-gradient(180deg, #ff9f38 0%, #d96414 100%);
+  border-color: #ffd166;
+  color: #1c0e05;
+  font-size: 14px;
+  box-shadow: 0 4px 14px rgba(255,148,46,0.38);
+}
+
+.battle-bar {
+  display: none;
+  align-items: center; justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(34,23,16,0.9);
+  border: 1px solid rgba(255,148,46,0.35);
+  font-size: 12px;
+  gap: 8px;
+}
+.battle-bar.show { display: flex; }
+
+#dragGhost {
+  position: fixed;
+  pointer-events: none;
+  z-index: 999;
+  display: none;
+  transform: translate(-50%, -50%) scale(1.06);
+  filter: drop-shadow(0 10px 18px rgba(0,0,0,0.75));
+}
+
+.overlay {
+  position: absolute; inset: 0;
+  background: rgba(10,7,5,0.88);
+  backdrop-filter: blur(4px);
+  display: none;
+  align-items: center; justify-content: center;
+  padding: 16px;
+  z-index: 50;
+}
+.overlay.show { display: flex; }
+.modal {
+  width: 100%; max-width: 420px;
+  border-radius: 16px;
+  background: linear-gradient(165deg, #261a13 0%, #17100c 100%);
+  border: 2px solid #966131;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,209,102,0.2);
+  padding: 18px 16px;
+  text-align: center;
+  max-height: 92dvh;
+  overflow: auto;
+}
+.modal h1, .modal h2 {
+  margin: 0 0 8px;
+  color: var(--amber-glow);
+  text-shadow: 0 2px 10px rgba(255,148,46,0.45);
+}
+.modal h1 { font-size: 28px; letter-spacing: 1px; }
+.modal h2 { font-size: 20px; }
+.modal p { margin: 6px 0; font-size: 13px; color: var(--text-dim); line-height: 1.5; }
+.crest {
+  width: 78px; height: 78px; margin: 0 auto 8px;
+  border-radius: 20px;
+  background: radial-gradient(circle at 35% 30%, #ff9f38 0%, #7a3910 60%, #241209 100%);
+  border: 2px solid #ffd166;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 26px rgba(255,148,46,0.45);
+}
+.feature-list {
+  text-align: left;
+  background: rgba(14,10,8,0.65);
+  border: 1px solid rgba(212,150,79,0.25);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 10px 0 14px;
+  font-size: 12px;
+  color: var(--text-main);
+  line-height: 1.65;
+}
+.modal-btns { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.modal-btns .btn { width: 100%; height: 42px; }
+
+.stat-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  margin: 10px 0;
+}
+.stat-box {
+  background: rgba(14,10,8,0.65);
+  border: 1px solid rgba(212,150,79,0.25);
+  border-radius: 9px; padding: 8px;
+}
+.stat-box .k { font-size: 11px; color: var(--text-dim); }
+.stat-box .v { font-size: 17px; font-weight: 900; color: var(--amber-glow); margin-top: 2px; }
+
+.upgrade-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; text-align: left; }
+.upg-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: rgba(14,10,8,0.65);
+  border: 1px solid rgba(212,150,79,0.28);
+  border-radius: 10px; padding: 8px 10px;
+}
+.upg-name { font-size: 13px; font-weight: 800; color: var(--text-main); }
+.upg-sub { font-size: 11px; color: var(--text-dim); }
+.upg-btn {
+  padding: 6px 10px; border-radius: 8px;
+  border: 1px solid rgba(255,209,102,0.5);
+  background: #3a2714; color: var(--amber-glow);
+  font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
+.upg-btn:disabled { opacity: 0.4; pointer-events: none; }
+
+#toast {
+  position: absolute;
+  top: 46px; left: 50%; transform: translateX(-50%) translateY(-10px);
+  padding: 6px 14px; border-radius: 99px;
+  background: rgba(20,14,10,0.95);
+  border: 1px solid var(--amber-glow);
+  color: var(--amber-glow);
+  font-size: 12px; font-weight: 700;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+  z-index: 90; white-space: nowrap;
+  max-width: 92%; overflow: hidden; text-overflow: ellipsis;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.shake { animation: shakeAnim 0.24s ease-out; }
+@keyframes shakeAnim {
+  0%,100% { transform: translate(0,0); }
+  25% { transform: translate(-4px, 2px); }
+  50% { transform: translate(4px, -2px); }
+  75% { transform: translate(-2px, 1px); }
+}
+
+@media (min-width: 600px) and (min-aspect-ratio: 1/1) {
+  body { background: #0b0806; }
+  #app {
+    flex-direction: row;
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    box-shadow: none;
+  }
+  .pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+  }
+  .pane-left {
+    width: 46%;
+    border-right: 2px solid #5a381b;
+    background: linear-gradient(180deg, #17100c 0%, #120d0a 100%);
+  }
+  .pane-right {
+    width: 54%;
+    background: linear-gradient(180deg, #1a120e 0%, #120d0a 100%);
+  }
+  .hud, .arena-wrap, .grid-section, .inspector, .right-dock, .left-dock { order: 0; }
+  .arena-wrap {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+    border-bottom: 1px solid #5a381b;
+  }
+  .grid-section { flex: 1; padding: 8px 10px 4px; }
+  .left-dock, .right-dock { padding: 8px 10px 10px; }
+  .shop-card { height: clamp(58px, 11vh, 86px); }
+  .modal { max-width: 520px; }
+  .modal h1 { font-size: 34px; }
+}
+
+@media (max-width: 430px) {
+  .hud { padding: 5px 6px; gap: 4px; flex-wrap: wrap; }
+  .hud-group { flex-wrap: wrap; }
+  .pill { font-size: 11px; padding: 2px 6px; }
+  .icon-btn { height: 26px; min-width: 26px; font-size: 11px; padding: 0 5px; }
+  .btn { font-size: 11px; }
+}
+
+@media (min-width: 600px) and (min-aspect-ratio: 1/1) and (max-height: 500px) {
+  .hud { padding: 3px 6px; flex-wrap: wrap; gap: 3px; }
+  .hud-group { flex-wrap: wrap; }
+  .pill { font-size: 10px; padding: 1px 5px; }
+  .icon-btn { height: 22px; min-width: 22px; font-size: 10px; padding: 0 4px; }
+  .arena-badge { font-size: 10px; }
+  .inspector { min-height: 36px; padding: 3px 8px; }
+  .insp-title { font-size: 11px; }
+  .insp-desc { font-size: 10px; }
+  .shop-card { height: 54px; padding: 4px 5px; }
+  .shop-name, .shop-price { font-size: 10px; }
+  .sell-zone { height: 26px; font-size: 11px; }
+  .btn { height: 30px; font-size: 11px; }
+  .btn-primary { font-size: 12px; }
+  .left-dock, .right-dock { padding: 5px 8px 6px; gap: 4px; }
+  .grid-section { padding: 4px 6px 2px; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="toast"></div>
+  <div id="dragGhost"></div>
+
+  <div class="pane pane-left">
+    <header class="hud">
+      <div class="hud-group">
+        <span class="pill pill-wave" id="hudWave">Wave 1/10</span>
+        <span class="pill pill-gold">Gold <span id="hudGold">12</span></span>
+        <span class="pill pill-hp">HP <span id="hudHp">100</span></span>
+        <span class="pill pill-sh">SH <span id="hudShield">0</span></span>
+      </div>
+      <div class="hud-group">
+        <button class="icon-btn" id="btnSpeed" title="Battle speed">1x</button>
+        <button class="icon-btn" id="btnMute" title="Sound toggle">Sound</button>
+        <button class="icon-btn" id="btnHudWorkshop" title="Forge Workshop">Forge</button>
+      </div>
+    </header>
+
+    <section class="arena-wrap">
+      <canvas id="battleCanvas"></canvas>
+      <div class="arena-badge" id="arenaBadge">Prep Phase</div>
+    </section>
+
+    <div class="left-dock">
+      <div id="prepControls" style="display:flex;flex-direction:column;gap:6px;">
+        <div class="action-row">
+          <button class="btn" id="btnRefresh">Reroll (2 Gold)</button>
+          <button class="btn" id="btnUnlockSlots">Unlock 2</button>
+          <button class="btn btn-primary" id="btnBattle">Start Battle</button>
+        </div>
+      </div>
+      <div class="battle-bar" id="battleBar">
+        <span id="battleBarText">Gear is firing automatically...</span>
+        <span style="color:var(--amber-glow);font-weight:800">Use 2x in the HUD</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="pane pane-right">
+    <section class="grid-section">
+      <div class="grid-frame">
+        <div class="grid-board" id="gridBoard"></div>
+        <div id="itemsLayer"></div>
+        <svg id="resonanceSvg"></svg>
+      </div>
+    </section>
+
+    <section class="inspector">
+      <div class="insp-info">
+        <div class="insp-title" id="inspTitle">ForgeBox Tips</div>
+        <div class="insp-desc" id="inspDesc">Drag matching same-tier gear to merge. Select an item to rotate (R) or sell.</div>
+      </div>
+      <div class="insp-actions" id="inspActions"></div>
+    </section>
+
+    <footer class="right-dock">
+      <div class="shop-row" id="shopRow"></div>
+      <div class="sell-zone" id="sellZone">Drop gear here to sell</div>
+    </footer>
+  </div>
+
+  <div class="overlay show" id="menuOverlay">
+    <div class="modal">
+      <div class="crest">
+        <svg width="52" height="52" viewBox="0 0 48 48">
+          <path d="M8 29h32l-4 9H12z" fill="#334155" stroke="#ffd166" stroke-width="2"/>
+          <path d="M13 21h22l3 8H10z" fill="#475569" stroke="#fb923c" stroke-width="2"/>
+          <path d="M24 6l6 10-6 8-6-8z" fill="#48e5ff" stroke="#fef08a" stroke-width="1.8"/>
+        </svg>
+      </div>
+      <h1>ForgeBox: Backpack Merge</h1>
+      <p>A forge-fantasy backpack merge roguelite</p>
+      <div class="feature-list">
+        <div><b>Drag, pack, and rotate:</b> Fit swords, hammers, and staves into the ForgeBox grid.</div>
+        <div><b>Same-name, same-tier merge:</b> Iron to Tempered, Arcane, Relic, then Mythic.</div>
+        <div><b>Adjacency resonance:</b> Quench Stones boost damage, Bellows haste nearby gear.</div>
+      </div>
+      <div class="modal-btns">
+        <button class="btn btn-primary" id="btnStartGame">Start Forging</button>
+        <button class="btn" id="btnMenuWorkshop">Forge Workshop (Permanent Upgrades)</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="victoryOverlay">
+    <div class="modal">
+      <h2>The Magma Dragon King has fallen!</h2>
+      <p>You cleared all 10 campaign waves. Your ForgeBox is legendary. Continue into Endless Depths for more Gold and tougher bosses.</p>
+      <div class="modal-btns">
+        <button class="btn btn-primary" id="btnEndless">Continue Endless Mode</button>
+        <button class="btn" id="btnVictorySettle">Collect Gold and Settle</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="overOverlay">
+    <div class="modal">
+      <h2>Forge Run Results</h2>
+      <div class="stat-grid">
+        <div class="stat-box"><div class="k">Reached</div><div class="v" id="overWave">Wave 1</div></div>
+        <div class="stat-box"><div class="k">Merges</div><div class="v" id="overMerges">0</div></div>
+        <div class="stat-box"><div class="k">Highest Tier</div><div class="v" id="overTier">Tier 1</div></div>
+        <div class="stat-box"><div class="k">Bonus Gold</div><div class="v" id="overGold">+0</div></div>
+      </div>
+      <div class="modal-btns">
+        <button class="btn" id="btnGoldRevive">Revive and Retry Wave (12 Gold)</button>
+        <button class="btn" id="btnOverWorkshop">Open Forge Workshop</button>
+        <button class="btn btn-primary" id="btnRestart">Forge Again</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="workshopOverlay">
+    <div class="modal">
+      <h2>Forge Workshop</h2>
+      <p>Banked Gold: <b style="color:var(--amber-glow)" id="wsGold">0</b></p>
+      <div class="upgrade-list" id="wsList"></div>
+      <div class="modal-btns">
+        <button class="btn btn-primary" id="btnCloseWorkshop">Back</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const TIER_COLORS = ['', '#e2e8f0', '#4ade80', '#38bdf8', '#c084fc', '#fb923c'];
+const TIER_NAMES = ['', 'Iron', 'Tempered', 'Arcane', 'Relic', 'Mythic'];
+const TIER_MULT = [0, 1.0, 1.65, 2.55, 3.85, 5.75];
+
+const ITEM_DEFS = {
+  dagger: {
+    id: 'dagger', name: 'Iron Dagger', type: 'weapon', price: 3, weight: 16,
+    shape: [[0,0]], cd: 1.4, dmg: 7, crit: 0.22,
+    desc: 'Lightning-fast light blade with 22% crit chance'
+  },
+  whetstone: {
+    id: 'whetstone', name: 'Quench Stone', type: 'support', price: 4, weight: 11,
+    shape: [[0,0]], cd: 0, buffDmg: 0.35,
+    desc: 'Resonance: adjacent weapons deal +35% damage, scaling with tier'
+  },
+  bellows: {
+    id: 'bellows', name: 'Bellows', type: 'support', price: 4, weight: 10,
+    shape: [[0,0]], cd: 0, buffHaste: 0.25,
+    desc: 'Resonance: adjacent gear gains +25% attack speed, scaling with tier'
+  },
+  potion: {
+    id: 'potion', name: 'Healing Flask', type: 'heal', price: 4, weight: 11,
+    shape: [[0,0]], cd: 3.1, heal: 12,
+    desc: 'Restores health over time and cleanses 1 poison stack'
+  },
+  fang: {
+    id: 'fang', name: 'Venom Fang', type: 'weapon', price: 4, weight: 11,
+    shape: [[0,0]], cd: 2.1, dmg: 5, poison: 3,
+    desc: 'Applies poison stacks that drain health every second'
+  },
+  sword: {
+    id: 'sword', name: 'Steel Longsword', type: 'weapon', price: 5, weight: 13,
+    shape: [[0,0],[1,0]], cd: 2.0, dmg: 16, crit: 0.12,
+    desc: '1x2 blade with reliable heavy slash damage'
+  },
+  shield: {
+    id: 'shield', name: 'Iron Bulwark', type: 'defense', price: 5, weight: 11,
+    shape: [[0,0],[1,0]], cd: 2.5, block: 15, synWeaponBlock: 0.40,
+    desc: '1x2 shield. Adjacent weapons grant +40% block'
+  },
+  staff: {
+    id: 'staff', name: 'Ember Staff', type: 'weapon', price: 6, weight: 9,
+    shape: [[0,0],[1,0]], cd: 2.7, dmg: 14, burn: 5,
+    desc: '1x2 staff that hurls fireballs and applies burn'
+  },
+  crossbow: {
+    id: 'crossbow', name: 'Repeater Crossbow', type: 'weapon', price: 6, weight: 9,
+    shape: [[0,0],[0,1]], cd: 2.3, dmg: 7, shots: 3,
+    desc: '2x1 crossbow that fires a 3-bolt volley'
+  },
+  hammer: {
+    id: 'hammer', name: 'Thunder Hammer', type: 'weapon', price: 8, weight: 6,
+    shape: [[0,0],[1,0],[1,1]], cd: 3.2, dmg: 28, stun: 0.65,
+    desc: 'L-shaped maul that smashes with lightning and delays enemy attacks'
+  },
+  dragonshield: {
+    id: 'dragonshield', name: 'Dragon Aegis', type: 'defense', price: 9, weight: 5,
+    shape: [[0,0],[0,1],[1,0],[1,1]], cd: 2.9, block: 30, burn: 4,
+    desc: '2x2 greatshield that raises a thick barrier and burns attackers'
+  }
+};
+
+const ITEM_LIST = Object.values(ITEM_DEFS);
+
+function rotateShape(cells, times) {
+  let pts = cells.map(([r, c]) => [r, c]);
+  const n = ((times % 4) + 4) % 4;
+  for (let t = 0; t < n; t++) {
+    pts = pts.map(([r, c]) => [c, -r]);
+    let minR = Infinity, minC = Infinity;
+    for (const [r, c] of pts) { if (r < minR) minR = r; if (c < minC) minC = c; }
+    pts = pts.map(([r, c]) => [r - minR, c - minC]);
+  }
+  return pts;
+}
+
+function getShapeBounds(cells) {
+  let maxR = 0, maxC = 0;
+  for (const [r, c] of cells) { if (r > maxR) maxR = r; if (c > maxC) maxC = c; }
+  return { rows: maxR + 1, cols: maxC + 1 };
+}
+
+function renderItemSvg(id, size = 34) {
+  const s = size;
+  const svgs = {
+    dagger: '<svg width="'+s+'" height="'+s+'" viewBox="0 0 40 40"><path d="M31 7L17 21l2 2L33 9z" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/><path d="M13 18l9 9-2.5 2.5-9-9z" fill="#d97706"/><path d="M14 25l-6 6 2 2 6-6z" fill="#78350f"/></svg>',
+    whetstone: '<svg width="'+s+'" height="'+s+'" viewBox="0 0 40 40"><polygon points="8,24 20,10 34,16 22,30" fill="#fb923c" stroke="#fef08a" stroke-width="1.6"/><polygon points="20,10 34,16 26,18 14,15" fill="#fde047" opacity="0.7"/><circle cx="28" cy="11" r="2.2" fill="#fff7ed"/><circle cx="12" cy="14" r="1.5" fill="#fde047"/></svg>',
+    bellows: '<svg width="'+s+'" height="'+s+'" viewBox="0 0 40 40"><path d="M9 14c7-5 15-4 20 3l-8 11c-7-3-12-7-12-14z" fill="#b45309" stroke="#fcd34d" stroke-width="1.5"/><path d="M27 19l7 4-2 3-7-4z" fill="#94a3b8"/><path d="M13 18l6 5M16 15l6 5" stroke="#48e5ff" stroke-width="2" stroke-linecap="round"/></svg>',
+    potion: '<svg width="'+s+'" height="'+s+'" viewBox="0 0 40 40"><rect x="16" y="6" width="8" height="5" rx="1.5" fill="#d97706"/><path d="M17 11h6v4l7 9a6 6 0 0 1-5 9H15a6 6 0 0 1-5-9l7-9z" fill="#16a34a" stroke="#bbf7d0" stroke-width="1.6"/><path d="M13 24c4-2 10 2 14 0a4 4 0 0 1-3 7H16a4 4 0 0 1-3-7z" fill="#4ade80"/></svg>',
+    fang: '<svg width="'+s+'" height="'+s+'" viewBox="0 0 40 40"><path d="M13 8c8 2 15 11 16 24-7-5-13-11-16-24z" fill="#a3e635" stroke="#14532d" stroke-width="1.6"/><circle cx="25" cy="13" r="3" fill="#4ade80" opacity="0.85"/><circle cx="15" cy="26" r="2.2" fill="#84cc16"/></svg>',
+    sword: '<svg width="'+s+'" height="'+s+'" viewBox="0 0 40 40"><path d="M20 4l4 5v18h-8V9z" fill="#cbd5e1" stroke="#334155" stroke-width="1.5"/><path d="M20 6v20" stroke="#f8fafc" stroke-width="1.6"/><rect x="11" y="25" width="18" height="4" rx="2" fill="#f59e0b" stroke="#78350f" stroke-width="1.2"/><rect x="18" y="29" width="4" height="7" rx="1" fill="#7c2d12"/><circle cx="20" cy="36.5" r="2.2" fill="#fbbf24"/></svg>',
+    shield: '<svg width="'+s+'" height="'+s+'" viewBox="0 0 40 40"><path d="M20 5l12 5v10c0 8-5 13-12 16C13 33 8 28 8 20V10z" fill="#475569" stroke="#fbbf24" stroke-width="2"/><path d="M20 9v22M12 16h16" stroke="#94a3b8" stroke-width="2"/><circle cx="20" cy="16" r="3" fill="#38bdf8"/></svg>',
+    staff: '<svg width="'+s+'" height="'+s+'" viewBox="0 0 40 40"><path d="M12 35L26 14" stroke="#92400e" stroke-width="3.6" stroke-linecap="round"/><circle cx="27" cy="12" r="6.5" fill="#f97316" stroke="#fef08a" stroke-width="1.8"/><circle cx="27" cy="12" r="2.8" fill="#fef08a"/></svg>',
+    crossbow: '<svg width="'+s+'" height="'+s+'" viewBox="0 0 40 40"><path d="M10 12c6 8 14 8 20 0" fill="none" stroke="#d97706" stroke-width="3" stroke-linecap="round"/><path d="M10 12l10 10 10-10" fill="none" stroke="#e2e8f0" stroke-width="1.4"/><path d="M20 7v26" stroke="#78350f" stroke-width="3.5" stroke-linecap="round"/><polygon points="20,4 23,10 17,10" fill="#38bdf8"/></svg>',
+    hammer: '<svg width="'+s+'" height="'+s+'" viewBox="0 0 40 40"><path d="M19 16v19" stroke="#92400e" stroke-width="4" stroke-linecap="round"/><rect x="8" y="8" width="24" height="11" rx="3" fill="#64748b" stroke="#38bdf8" stroke-width="1.8"/><path d="M21 9l-3 5h4l-3 5" fill="none" stroke="#fde047" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    dragonshield: '<svg width="'+s+'" height="'+s+'" viewBox="0 0 40 40"><path d="M20 4l14 6v11c0 8-6 13-14 16C12 34 6 29 6 21V10z" fill="#7f1d1d" stroke="#fb923c" stroke-width="2.2"/><path d="M14 15l6-4 6 4-2 9-4 3-4-3z" fill="#f97316" stroke="#fef08a" stroke-width="1.3"/><circle cx="20" cy="18" r="2.6" fill="#fef08a"/></svg>'
+  };
+  return svgs[id] || '';
+}
+
+function getWaveEnemy(wave) {
+  const presets = [
+    { name: 'Goblin Raider', color: '#4ade80', accent: '#166534', hp: 58, atk: 7, cd: 2.3, gold: 9, bonus: 4, kind: 'goblin' },
+    { name: 'Ironclad Skeleton', color: '#cbd5e1', accent: '#475569', hp: 92, atk: 9, cd: 2.2, gold: 10, bonus: 5, kind: 'skeleton', block: 6 },
+    { name: 'Orc Shaman', color: '#86efac', accent: '#7e22ce', hp: 132, atk: 11, cd: 2.1, gold: 11, bonus: 6, kind: 'shaman', poison: 2 },
+    { name: 'Dark Heavy Knight', color: '#a78bfa', accent: '#312e81', hp: 185, atk: 14, cd: 2.2, gold: 12, bonus: 7, kind: 'knight', block: 10 },
+    { name: 'Elite Magma Golem', color: '#fb923c', accent: '#9a3412', hp: 295, atk: 18, cd: 2.5, gold: 16, bonus: 14, kind: 'golem', boss: true, block: 14 },
+    { name: 'Obsidian Assassin', color: '#38bdf8', accent: '#0f172a', hp: 310, atk: 16, cd: 1.7, gold: 13, bonus: 9, kind: 'assassin' },
+    { name: 'Crimson Warlock', color: '#f87171', accent: '#7f1d1d', hp: 390, atk: 20, cd: 2.0, gold: 14, bonus: 10, kind: 'shaman', burn: 3 },
+    { name: 'Abyss Iron Guard', color: '#94a3b8', accent: '#1e293b', hp: 485, atk: 22, cd: 2.1, gold: 15, bonus: 12, kind: 'knight', block: 18 },
+    { name: 'Dragonkin Berserker', color: '#f43f5e', accent: '#881337', hp: 600, atk: 26, cd: 1.9, gold: 16, bonus: 14, kind: 'goblin' },
+    { name: 'Boss Magma Dragon King', color: '#f97316', accent: '#7c2d12', hp: 860, atk: 31, cd: 2.2, gold: 24, bonus: 30, kind: 'dragon', boss: true, block: 20, burn: 4 }
+  ];
+  if (wave <= 10) return { ...presets[wave - 1], wave };
+  const over = wave - 10;
+  const scale = Math.pow(1.24, over);
+  const base = presets[(wave - 1) % presets.length];
+  return {
+    ...base,
+    name: (wave % 5 === 0 ? 'Endless Boss: ' : 'Endless: ') + base.name.replace(/^(Elite |Boss )/, ''),
+    hp: Math.round(860 * scale),
+    atk: Math.round(31 * Math.pow(1.15, over)),
+    gold: 18 + over * 2,
+    bonus: 16 + over * 4,
+    boss: wave % 5 === 0,
+    wave
+  };
+}
+
+const SFX = {
+  ctx: null,
+  muted: false,
+  ensure() {
+    if (this.muted) return null;
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      this.ctx = new AC();
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    return this.ctx;
+  },
+  tone(freq, endFreq, dur, type = 'triangle', vol = 0.14, delay = 0) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (endFreq !== freq) osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), t + dur);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    osc.connect(g); g.connect(ctx.destination);
+    osc.start(t); osc.stop(t + dur + 0.02);
+  },
+  anvil() {
+    this.tone(820, 410, 0.12, 'triangle', 0.16);
+    this.tone(1640, 1280, 0.15, 'sine', 0.09);
+  },
+  merge() {
+    this.tone(520, 260, 0.16, 'sawtooth', 0.14);
+    this.tone(880, 1320, 0.22, 'triangle', 0.16, 0.05);
+    this.tone(1320, 1760, 0.26, 'sine', 0.14, 0.11);
+  },
+  slash() { this.tone(640, 180, 0.11, 'sawtooth', 0.1); },
+  bolt() { this.tone(920, 420, 0.07, 'square', 0.07); },
+  fire() { this.tone(260, 95, 0.18, 'sawtooth', 0.11); },
+  shield() { this.tone(360, 520, 0.13, 'triangle', 0.11); },
+  heal() { this.tone(523, 784, 0.18, 'sine', 0.1); },
+  coin() { this.tone(1180, 1560, 0.09, 'sine', 0.1); this.tone(1560, 1980, 0.11, 'sine', 0.08, 0.05); },
+  hit() { this.tone(170, 68, 0.13, 'square', 0.1); },
+  victory() {
+    [523, 659, 784, 1046].forEach((f, i) => this.tone(f, f, 0.22, 'triangle', 0.13, i * 0.08));
+  },
+  defeat() {
+    [320, 260, 190].forEach((f, i) => this.tone(f, f * 0.85, 0.24, 'sawtooth', 0.1, i * 0.11));
+  }
+};
+
+const BattleArena = {
+  canvas: null,
+  ctx: null,
+  w: 390,
+  h: 200,
+  dpr: 1,
+  embers: [],
+  projectiles: [],
+  effects: [],
+  floats: [],
+  heroLunge: 0,
+  enemyLunge: 0,
+  heroFlash: 0,
+  enemyFlash: 0,
+  t: 0,
+  unitScale: 1,
+
+  init(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.resize();
+    for (let i = 0; i < 26; i++) {
+      this.embers.push({
+        x: Math.random() * this.w,
+        y: Math.random() * this.h,
+        r: 1 + Math.random() * 2.1,
+        vy: 12 + Math.random() * 24,
+        vx: (Math.random() - 0.5) * 14,
+        a: 0.25 + Math.random() * 0.65
+      });
+    }
+  },
+
+  resize() {
+    if (!this.canvas) return;
+    const rect = this.canvas.getBoundingClientRect();
+    this.w = Math.max(240, Math.round(rect.width || 390));
+    this.h = Math.max(140, Math.round(rect.height || 200));
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = Math.round(this.w * this.dpr);
+    this.canvas.height = Math.round(this.h * this.dpr);
+    this.unitScale = Math.max(0.9, Math.min(1.9, Math.min(this.w / 400, this.h / 210)));
+  },
+
+  resetVfx() {
+    this.projectiles = [];
+    this.effects = [];
+    this.floats = [];
+    this.heroLunge = 0;
+    this.enemyLunge = 0;
+    this.heroFlash = 0;
+    this.enemyFlash = 0;
+  },
+
+  spawnFloat(x, y, text, color = '#fff', big = false) {
+    this.floats.push({ x, y, text, color, big, life: 0.95, maxLife: 0.95, vy: big ? -42 : -30 });
+  },
+
+  spawnProjectile(kind, fromX, fromY, toX, toY, color, onHit) {
+    this.projectiles.push({ kind, x: fromX, y: fromY, sx: fromX, sy: fromY, tx: toX, ty: toY, p: 0, dur: kind === 'bolt' ? 0.22 : 0.34, color, onHit });
+  },
+
+  spawnEffect(kind, x, y, color) {
+    this.effects.push({ kind, x, y, color, life: 0.36, maxLife: 0.36 });
+  },
+
+  spawnSparks(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 110;
+      this.effects.push({
+        kind: 'spark', x, y,
+        vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 20,
+        color, life: 0.38 + Math.random() * 0.2, maxLife: 0.58
+      });
+    }
+  },
+
+  update(dt, state) {
+    this.t += dt;
+    this.heroLunge = Math.max(0, this.heroLunge - dt * 5);
+    this.enemyLunge = Math.max(0, this.enemyLunge - dt * 5);
+    this.heroFlash = Math.max(0, this.heroFlash - dt * 4);
+    this.enemyFlash = Math.max(0, this.enemyFlash - dt * 4);
+
+    for (const e of this.embers) {
+      e.y -= e.vy * dt;
+      e.x += (e.vx + Math.sin(this.t * 2 + e.y * 0.04) * 8) * dt;
+      if (e.y < -6) { e.y = this.h + 6; e.x = Math.random() * this.w; }
+      if (e.x < -6) e.x = this.w + 6;
+      if (e.x > this.w + 6) e.x = -6;
+    }
+
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const pr = this.projectiles[i];
+      pr.p += dt / pr.dur;
+      const t = Math.min(1, pr.p);
+      pr.x = pr.sx + (pr.tx - pr.sx) * t;
+      const arc = pr.kind === 'fire' ? -Math.sin(t * Math.PI) * 34 : -Math.sin(t * Math.PI) * 12;
+      pr.y = pr.sy + (pr.ty - pr.sy) * t + arc;
+      if (pr.p >= 1) {
+        if (pr.onHit) pr.onHit();
+        this.projectiles.splice(i, 1);
+      }
+    }
+
+    for (let i = this.effects.length - 1; i >= 0; i--) {
+      const ef = this.effects[i];
+      ef.life -= dt;
+      if (ef.kind === 'spark') {
+        ef.x += ef.vx * dt;
+        ef.y += ef.vy * dt;
+        ef.vy += 220 * dt;
+      }
+      if (ef.life <= 0) this.effects.splice(i, 1);
+    }
+
+    for (let i = this.floats.length - 1; i >= 0; i--) {
+      const fl = this.floats[i];
+      fl.life -= dt;
+      fl.y += fl.vy * dt;
+      if (fl.life <= 0) this.floats.splice(i, 1);
+    }
+
+    this.render(state);
+  },
+
+  render(state) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const w = this.w, h = this.h;
+    ctx.save();
+    ctx.scale(this.dpr, this.dpr);
+
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#1f120b');
+    bg.addColorStop(0.55, '#2c170d');
+    bg.addColorStop(1, '#120b08');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    const glow = ctx.createRadialGradient(w * 0.5, h * 0.72, 10, w * 0.5, h * 0.72, w * 0.45);
+    glow.addColorStop(0, 'rgba(255,130,35,0.28)');
+    glow.addColorStop(0.6, 'rgba(180,68,18,0.1)');
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.fillStyle = '#1b130e';
+    ctx.fillRect(0, h - 42, w, 42);
+    ctx.strokeStyle = 'rgba(212,150,79,0.28)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, h - 42); ctx.lineTo(w, h - 42); ctx.stroke();
+
+    for (const e of this.embers) {
+      ctx.fillStyle = 'rgba(255,176,72,' + e.a.toFixed(2) + ')';
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2); ctx.fill();
+    }
+
+    const s = this.unitScale;
+    const heroX = w * 0.24 + this.heroLunge * 28 * s;
+    const enemyX = w * 0.76 - this.enemyLunge * 28 * s;
+    const groundY = h - Math.max(42, 28 * s);
+
+    this.drawHero(ctx, heroX, groundY, state.hero);
+    if (state.enemy) {
+      this.drawEnemy(ctx, enemyX, groundY, state.enemy);
+    }
+
+    for (const pr of this.projectiles) {
+      ctx.save();
+      if (pr.kind === 'fire') {
+        const g = ctx.createRadialGradient(pr.x, pr.y, 2, pr.x, pr.y, 13);
+        g.addColorStop(0, '#fef08a'); g.addColorStop(0.5, '#f97316'); g.addColorStop(1, 'rgba(249,115,22,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, 13, 0, Math.PI * 2); ctx.fill();
+      } else if (pr.kind === 'bolt') {
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(pr.x - 10, pr.y); ctx.lineTo(pr.x + 8, pr.y); ctx.stroke();
+        ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(pr.x + 8, pr.y, 2.5, 0, Math.PI * 2); ctx.fill();
+      } else if (pr.kind === 'poison') {
+        ctx.fillStyle = '#84cc16';
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, 6, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = pr.color || '#ffd166';
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, 5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    for (const ef of this.effects) {
+      const a = Math.max(0, ef.life / ef.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a;
+      if (ef.kind === 'slash') {
+        ctx.strokeStyle = ef.color || '#fef08a';
+        ctx.lineWidth = 5 * a + 1;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, 28, -0.9, 1.0);
+        ctx.stroke();
+      } else if (ef.kind === 'lightning') {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(ef.x, 8);
+        ctx.lineTo(ef.x - 9, ef.y - 36);
+        ctx.lineTo(ef.x + 8, ef.y - 18);
+        ctx.lineTo(ef.x - 3, ef.y + 8);
+        ctx.stroke();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      } else if (ef.kind === 'shield') {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(ef.x, ef.y, 32 + (1 - a) * 14, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (ef.kind === 'heal') {
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(ef.x, ef.y, 22 + (1 - a) * 12, 0, Math.PI * 2); ctx.stroke();
+      } else if (ef.kind === 'spark') {
+        ctx.fillStyle = ef.color || '#ffd166';
+        ctx.beginPath(); ctx.arc(ef.x, ef.y, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    for (const fl of this.floats) {
+      const a = Math.min(1, fl.life / fl.maxLife * 1.4);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.font = (fl.big ? '900 17px' : '800 13px') + ' sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+      ctx.lineWidth = 3;
+      ctx.strokeText(fl.text, fl.x, fl.y);
+      ctx.fillStyle = fl.color;
+      ctx.fillText(fl.text, fl.x, fl.y);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  },
+
+  drawHero(ctx, x, gy, hero) {
+    const s = this.unitScale;
+    const bob = Math.sin(this.t * 4.2) * 2.5 * s;
+    const y = gy - 26 * s + bob;
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath(); ctx.ellipse(x, gy - 2, 22 * s, 6 * s, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    ctx.translate(-x, -y);
+    if (this.heroFlash > 0) ctx.filter = 'brightness(2.2)';
+    ctx.fillStyle = '#991b1b';
+    ctx.beginPath(); ctx.moveTo(x - 14, y - 10); ctx.lineTo(x - 26, y + 22); ctx.lineTo(x - 6, y + 20); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#475569';
+    ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(x - 15, y - 14, 30, 32, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(x - 11, y - 2, 22, 18);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(x - 14, y - 1, 28, 4);
+    ctx.fillStyle = '#64748b';
+    ctx.beginPath(); ctx.arc(x, y - 24, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(x + 2, y - 27, 9, 4);
+    ctx.strokeStyle = '#92400e'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(x + 14, y + 6); ctx.lineTo(x + 24, y - 16); ctx.stroke();
+    ctx.fillStyle = '#94a3b8'; ctx.strokeStyle = '#ff942e'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(x + 16, y - 24, 16, 10, 3); ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    if (hero.shield > 0) {
+      ctx.strokeStyle = 'rgba(56,189,248,0.75)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(x, y - 4 * s, 30 * s, -1.1, 1.1); ctx.stroke();
+    }
+
+    this.drawUnitBars(ctx, x, gy + 10, 96 * Math.max(1, s * 0.92), hero.hp, hero.maxHp, hero.shield, 0, 'Forge Smith', hero.poison, hero.burn);
+  },
+
+  drawEnemy(ctx, x, gy, en) {
+    const s = this.unitScale;
+    const bob = Math.sin(this.t * 3.6 + 1.4) * 3 * s;
+    const scale = (en.boss ? 1.25 : 1.0) * s;
+    const y = gy - 28 * scale + bob;
+
+    ctx.fillStyle = 'rgba(0,0,0,0.48)';
+    ctx.beginPath(); ctx.ellipse(x, gy - 2, 24 * scale, 6.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    if (this.enemyFlash > 0) ctx.filter = 'brightness(2.2)';
+
+    ctx.fillStyle = en.accent || '#334155';
+    ctx.strokeStyle = en.color || '#f87171';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(-18, -14, 36, 34, 9); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = en.color || '#4ade80';
+    ctx.beginPath(); ctx.arc(0, -24, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    if (en.boss || en.kind === 'dragon' || en.kind === 'golem') {
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath(); ctx.moveTo(-10, -32); ctx.lineTo(-18, -44); ctx.lineTo(-4, -36); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(10, -32); ctx.lineTo(18, -44); ctx.lineTo(4, -36); ctx.fill();
+    }
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(-9, -27, 5, 3.5);
+    ctx.fillRect(-1, -27, 5, 3.5);
+
+    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.moveTo(-16, 4); ctx.lineTo(-28, -16); ctx.stroke();
+    ctx.restore();
+
+    const cdRatio = en.cd > 0 ? Math.min(1, en.cdTimer / en.cd) : 0;
+    this.drawUnitBars(ctx, x, gy + 10, 108 * Math.max(1, s * 0.92), en.hp, en.maxHp, en.shield, cdRatio, en.name, en.poison, en.burn);
+  },
+
+  drawUnitBars(ctx, cx, y, width, hp, maxHp, shield, cdRatio, label, poison, burn) {
+    const left = cx - width / 2;
+    ctx.font = '700 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f7ead9';
+    let tag = label;
+    if (poison > 0) tag += ' PSN ' + poison;
+    if (burn > 0) tag += ' BRN ' + burn;
+    ctx.fillText(tag, cx, y - 4);
+
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.beginPath(); ctx.roundRect(left, y, width, 11, 4); ctx.fill();
+    const ratio = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
+    ctx.fillStyle = '#ef4444';
+    if (ratio > 0) {
+      ctx.beginPath(); ctx.roundRect(left, y, width * ratio, 11, 4); ctx.fill();
+    }
+    ctx.font = '800 9.5px sans-serif';
+    ctx.fillStyle = '#fff';
+    ctx.fillText(Math.ceil(hp) + '/' + maxHp + (shield > 0 ? ' SH ' + Math.ceil(shield) : ''), cx, y + 9);
+
+    if (cdRatio > 0) {
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(left, y + 13, width, 4);
+      ctx.fillStyle = '#fb923c';
+      ctx.fillRect(left, y + 13, width * cdRatio, 4);
+    }
+  }
+};
+
+const STORAGE_KEY = 'forgebox_backpack_merge_v1';
+
+const UPGRADE_DEFS = [
+  { id: 'gold', name: 'Heavy Purse', desc: 'Starting Gold +4 per level', max: 5, baseCost: 12, step: 10 },
+  { id: 'hp', name: 'Smith Vigor', desc: 'Starting HP +20 per level', max: 5, baseCost: 12, step: 10 },
+  { id: 'slots', name: 'Box Expansion', desc: 'Start with +1 extra unlocked slot', max: 4, baseCost: 18, step: 16 },
+  { id: 'rare', name: 'Master Forge', desc: '+8% chance for tier-2 shop gear', max: 5, baseCost: 16, step: 14 }
+];
+
+function loadSave() {
+  const def = { gold: 0, bestWave: 0, upg: { gold: 0, hp: 0, slots: 0, rare: 0 } };
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return def;
+    const p = JSON.parse(raw);
+    return {
+      gold: Number(p.gold) || 0,
+      bestWave: Number(p.bestWave) || 0,
+      upg: {
+        gold: Math.min(5, Math.max(0, Number(p.upg?.gold) || 0)),
+        hp: Math.min(5, Math.max(0, Number(p.upg?.hp) || 0)),
+        slots: Math.min(4, Math.max(0, Number(p.upg?.slots) || 0)),
+        rare: Math.min(5, Math.max(0, Number(p.upg?.rare) || 0))
+      }
+    };
+  } catch { return def; }
+}
+
+function writeSave(save) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch {}
+}
+
+const Game = {
+  save: loadSave(),
+  phase: 'menu',
+  wave: 1,
+  gold: 12,
+  runBonus: 0,
+  merges: 0,
+  maxTier: 1,
+  speed: 1,
+  reviveUsed: false,
+  settled: false,
+  nextUid: 1,
+  unlocked: [],
+  items: [],
+  shop: [],
+  selectedUid: null,
+  resonances: [],
+  hero: { hp: 100, maxHp: 100, shield: 0, poison: 0, burn: 0 },
+  enemy: null,
+  dotTimer: 0,
+  hitStop: 0,
+  cellSize: 52,
+  cellGap: 4,
+  drag: null,
+  lastTime: 0,
+  lastPointerX: 0,
+  lastPointerY: 0,
+
+  init() {
+    BattleArena.init(document.getElementById('battleCanvas'));
+    this.computeLayout();
+    window.addEventListener('resize', () => { this.computeLayout(); BattleArena.resize(); this.renderGrid(); });
+    this.bindUI();
+    this.initNewRun(false);
+    this.showOverlay('menuOverlay');
+    this.lastTime = performance.now();
+    requestAnimationFrame((t) => this.loop(t));
+  },
+
+  isLandscape() {
+    return window.innerWidth >= 600 && window.innerWidth >= window.innerHeight;
+  },
+
+  computeLayout() {
+    const sec = document.querySelector('.grid-section');
+    const app = document.getElementById('app');
+    const secW = (sec && sec.clientWidth) ? sec.clientWidth : Math.min(460, app.clientWidth || window.innerWidth);
+    const secH = (sec && sec.clientHeight) ? sec.clientHeight : 240;
+    const maxByW = Math.floor((secW - 32) / 5);
+    const maxByH = Math.floor((secH - 34) / 5);
+    const cap = this.isLandscape() ? 92 : 56;
+    this.cellSize = Math.max(28, Math.min(cap, maxByW, maxByH));
+    this.cellGap = this.cellSize < 42 ? 3 : 4;
+    const board = document.getElementById('gridBoard');
+    board.style.setProperty('--cell', this.cellSize + 'px');
+    board.style.setProperty('--gap', this.cellGap + 'px');
+  },
+
+  initNewRun(enterPrep = true) {
+    this.wave = 1;
+    this.gold = 12 + this.save.upg.gold * 4;
+    this.runBonus = 0;
+    this.merges = 0;
+    this.maxTier = 1;
+    this.reviveUsed = false;
+    this.settled = false;
+    this.selectedUid = null;
+    this.items = [];
+    this.unlocked = Array.from({ length: 5 }, (_, r) =>
+      Array.from({ length: 5 }, (_, c) => r >= 1 && r <= 3 && c >= 1 && c <= 3)
+    );
+    if (this.save.upg.slots > 0) {
+      this.unlockAdjacentCells(this.save.upg.slots, false);
+    }
+
+    const maxHp = 100 + this.save.upg.hp * 20;
+    this.hero = { hp: maxHp, maxHp, shield: 0, poison: 0, burn: 0 };
+    this.prepareWaveEnemy();
+
+    this.placeNewItem('sword', 1, 1, 1, 0);
+    this.placeNewItem('whetstone', 1, 1, 2, 0);
+    this.rollShop();
+    this.recomputeResonance();
+
+    if (enterPrep) {
+      this.phase = 'prep';
+      this.hideAllOverlays();
+    } else {
+      this.phase = 'menu';
+    }
+    BattleArena.resetVfx();
+    this.renderAll();
+  },
+
+  prepareWaveEnemy() {
+    const e = getWaveEnemy(this.wave);
+    this.enemy = {
+      ...e,
+      maxHp: e.hp,
+      shield: e.block || 0,
+      poison: 0,
+      burn: 0,
+      cdTimer: 0
+    };
+  },
+
+  countLockedCells() {
+    let n = 0;
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) if (!this.unlocked[r][c]) n++;
+    return n;
+  },
+
+  unlockAdjacentCells(count, animate = true) {
+    const newly = [];
+    for (let k = 0; k < count; k++) {
+      const cands = [];
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 5; c++) {
+          if (this.unlocked[r][c]) continue;
+          const adj = [[r-1,c],[r+1,c],[r,c-1],[r,c+1]].some(([nr,nc]) => nr>=0 && nr<5 && nc>=0 && nc<5 && this.unlocked[nr][nc]);
+          if (adj) {
+            const dist = Math.abs(r - 2) + Math.abs(c - 2);
+            cands.push({ r, c, dist });
+          }
+        }
+      }
+      if (!cands.length) break;
+      cands.sort((a, b) => a.dist - b.dist || Math.random() - 0.5);
+      const pick = cands[0];
+      this.unlocked[pick.r][pick.c] = true;
+      newly.push(pick.r + ',' + pick.c);
+    }
+    if (animate && newly.length) {
+      this.justUnlockedKeys = new Set(newly);
+      setTimeout(() => { this.justUnlockedKeys = null; this.renderGrid(); }, 750);
+    }
+    return newly.length;
+  },
+
+  getItemCells(itemId, row, col, rot) {
+    const def = ITEM_DEFS[itemId];
+    return rotateShape(def.shape, rot).map(([dr, dc]) => [row + dr, col + dc]);
+  },
+
+  getItemAtCell(r, c, ignoreUid = null) {
+    for (const it of this.items) {
+      if (it.uid === ignoreUid) continue;
+      const cells = this.getItemCells(it.itemId, it.row, it.col, it.rot);
+      if (cells.some(([cr, cc]) => cr === r && cc === c)) return it;
+    }
+    return null;
+  },
+
+  canPlace(itemId, row, col, rot, ignoreUid = null) {
+    const cells = this.getItemCells(itemId, row, col, rot);
+    for (const [r, c] of cells) {
+      if (r < 0 || r >= 5 || c < 0 || c >= 5) return false;
+      if (!this.unlocked[r][c]) return false;
+      if (this.getItemAtCell(r, c, ignoreUid)) return false;
+    }
+    return true;
+  },
+
+  findMergeTarget(itemId, tier, row, col, rot, ignoreUid = null) {
+    if (tier >= 5) return null;
+    const cells = this.getItemCells(itemId, row, col, rot);
+    const hits = new Set();
+    for (const [r, c] of cells) {
+      if (r < 0 || r >= 5 || c < 0 || c >= 5) continue;
+      const hit = this.getItemAtCell(r, c, ignoreUid);
+      if (hit) hits.add(hit);
+    }
+    for (const hit of hits) {
+      if (hit.itemId === itemId && hit.tier === tier) return hit;
+    }
+    return null;
+  },
+
+  placeNewItem(itemId, tier, row, col, rot = 0) {
+    const it = {
+      uid: this.nextUid++,
+      itemId, tier, row, col, rot,
+      cdTimer: 0, dmgBonus: 0, hasteBonus: 0, blockBonus: 0
+    };
+    this.items.push(it);
+    if (tier > this.maxTier) this.maxTier = tier;
+    return it;
+  },
+
+  performMerge(target, sourceUid = null) {
+    if (sourceUid != null) {
+      this.items = this.items.filter(x => x.uid !== sourceUid);
+    }
+    target.tier = Math.min(5, target.tier + 1);
+    target.justMerged = true;
+    this.merges++;
+    if (target.tier > this.maxTier) this.maxTier = target.tier;
+    this.selectedUid = target.uid;
+    this.hitStop = 0.08;
+    SFX.merge();
+    const app = document.getElementById('app');
+    app.classList.remove('shake');
+    void app.offsetWidth;
+    app.classList.add('shake');
+    showToast('Merged! ' + ITEM_DEFS[target.itemId].name + ' is now Tier ' + target.tier + ' ' + TIER_NAMES[target.tier]);
+    BattleArena.spawnSparks(BattleArena.w * 0.5, BattleArena.h * 0.55, TIER_COLORS[target.tier], 20);
+    setTimeout(() => { target.justMerged = false; this.renderGrid(); }, 450);
+    this.recomputeResonance();
+    this.renderAll();
+  },
+
+  autoPlaceOrMerge(itemId, tier) {
+    if (tier < 5) {
+      const existing = this.items.find(x => x.itemId === itemId && x.tier === tier);
+      if (existing) return { kind: 'merge', target: existing };
+    }
+    for (let rot = 0; rot < 4; rot++) {
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 5; c++) {
+          if (this.canPlace(itemId, r, c, rot)) return { kind: 'place', row: r, col: c, rot };
+        }
+      }
+    }
+    return null;
+  },
+
+  rotateSelected() {
+    if (this.phase !== 'prep' || !this.selectedUid) return false;
+    const it = this.items.find(x => x.uid === this.selectedUid);
+    if (!it) return false;
+    const nextRot = (it.rot + 1) % 4;
+    const offsets = [[0,0],[0,-1],[-1,0],[0,1],[1,0],[-1,-1],[1,-1],[-1,1],[1,1]];
+    for (const [dr, dc] of offsets) {
+      if (this.canPlace(it.itemId, it.row + dr, it.col + dc, nextRot, it.uid)) {
+        it.row += dr;
+        it.col += dc;
+        it.rot = nextRot;
+        SFX.anvil();
+        this.recomputeResonance();
+        this.renderAll();
+        return true;
+      }
+    }
+    showToast('Not enough space to rotate');
+    return false;
+  },
+
+  sellValue(it) {
+    return Math.max(2, Math.round(ITEM_DEFS[it.itemId].price * Math.pow(1.6, it.tier - 1) * 0.65));
+  },
+
+  sellItem(uid) {
+    if (this.phase !== 'prep') return;
+    const idx = this.items.findIndex(x => x.uid === uid);
+    if (idx < 0) return;
+    const it = this.items[idx];
+    const refund = this.sellValue(it);
+    this.items.splice(idx, 1);
+    this.gold += refund;
+    if (this.selectedUid === uid) this.selectedUid = null;
+    SFX.coin();
+    showToast('Sold for +' + refund + ' Gold');
+    this.recomputeResonance();
+    this.renderAll();
+  },
+
+  sellSelected() {
+    if (!this.selectedUid) return;
+    this.sellItem(this.selectedUid);
+  },
+
+  rollShop() {
+    const rareChance = Math.min(0.45, 0.06 * Math.max(0, this.wave - 2) + this.save.upg.rare * 0.08);
+    const totalW = ITEM_LIST.reduce((s, d) => s + d.weight, 0);
+    const pickDef = () => {
+      let r = Math.random() * totalW;
+      for (const d of ITEM_LIST) { r -= d.weight; if (r <= 0) return d; }
+      return ITEM_LIST[0];
+    };
+    this.shop = [];
+    for (let i = 0; i < 3; i++) {
+      let def;
+      if (i === 0 && this.items.length > 0 && Math.random() < 0.42) {
+        const own = this.items[Math.floor(Math.random() * this.items.length)];
+        def = ITEM_DEFS[own.itemId];
+      } else {
+        def = pickDef();
+      }
+      const tier = Math.random() < rareChance ? 2 : 1;
+      const price = tier === 2 ? Math.round(def.price * 1.8) : def.price;
+      this.shop.push({ itemId: def.id, tier, price, sold: false });
+    }
+  },
+
+  buyShopSlot(idx, dropInfo = null) {
+    if (this.phase !== 'prep') return false;
+    const s = this.shop[idx];
+    if (!s || s.sold) return false;
+    if (this.gold < s.price) {
+      showToast('Not enough Gold. Sell gear or win a battle.');
+      return false;
+    }
+    if (dropInfo) {
+      if (dropInfo.kind === 'merge') {
+        this.gold -= s.price;
+        s.sold = true;
+        this.performMerge(dropInfo.target, null);
+        return true;
+      } else if (dropInfo.kind === 'place') {
+        this.gold -= s.price;
+        s.sold = true;
+        const created = this.placeNewItem(s.itemId, s.tier, dropInfo.row, dropInfo.col, dropInfo.rot || 0);
+        this.selectedUid = created.uid;
+        SFX.anvil();
+        this.recomputeResonance();
+        this.renderAll();
+        return true;
+      }
+      return false;
+    }
+    const auto = this.autoPlaceOrMerge(s.itemId, s.tier);
+    if (!auto) {
+      showToast('ForgeBox is full. Merge gear or unlock more slots.');
+      return false;
+    }
+    return this.buyShopSlot(idx, auto);
+  },
+
+  areAdjacent(itA, itB) {
+    const cellsA = this.getItemCells(itA.itemId, itA.row, itA.col, itA.rot);
+    const cellsB = this.getItemCells(itB.itemId, itB.row, itB.col, itB.rot);
+    for (const [r1, c1] of cellsA) {
+      for (const [r2, c2] of cellsB) {
+        if (Math.abs(r1 - r2) + Math.abs(c1 - c2) === 1) return true;
+      }
+    }
+    return false;
+  },
+
+  recomputeResonance() {
+    this.resonances = [];
+    for (const it of this.items) {
+      it.dmgBonus = 0;
+      it.hasteBonus = 0;
+      it.blockBonus = 0;
+    }
+    for (const src of this.items) {
+      const def = ITEM_DEFS[src.itemId];
+      const tierScale = 1 + (src.tier - 1) * 0.35;
+      for (const dst of this.items) {
+        if (src.uid === dst.uid) continue;
+        if (!this.areAdjacent(src, dst)) continue;
+        const dstDef = ITEM_DEFS[dst.itemId];
+        if (def.buffDmg && dstDef.type === 'weapon') {
+          dst.dmgBonus += def.buffDmg * tierScale;
+          this.resonances.push({ fromUid: src.uid, toUid: dst.uid, color: '#ffd166' });
+        }
+        if (def.buffHaste && dstDef.cd > 0) {
+          dst.hasteBonus += def.buffHaste * tierScale;
+          this.resonances.push({ fromUid: src.uid, toUid: dst.uid, color: '#48e5ff' });
+        }
+        if (def.synWeaponBlock && dstDef.type === 'weapon') {
+          src.blockBonus += def.synWeaponBlock;
+          this.resonances.push({ fromUid: dst.uid, toUid: src.uid, color: '#a78bfa' });
+        }
+      }
+    }
+  },
+
+  startBattle() {
+    if (this.phase !== 'prep') return;
+    if (this.items.length === 0) {
+      showToast('Place at least 1 item in the ForgeBox before battle.');
+      return;
+    }
+    this.phase = 'battle';
+    this.selectedUid = null;
+    this.hero.hp = this.hero.maxHp;
+    this.hero.shield = 0;
+    this.hero.poison = 0;
+    this.hero.burn = 0;
+    this.prepareWaveEnemy();
+    this.dotTimer = 0;
+    for (const it of this.items) it.cdTimer = 0;
+    BattleArena.resetVfx();
+    SFX.anvil();
+    this.renderAll();
+  },
+
+  triggerItemAction(it) {
+    const def = ITEM_DEFS[it.itemId];
+    const mult = TIER_MULT[it.tier];
+    const heroX = BattleArena.w * 0.28;
+    const enemyX = BattleArena.w * 0.74;
+    const midY = BattleArena.h - Math.max(68, 48 * BattleArena.unitScale);
+
+    const el = document.querySelector('.placed-item[data-uid="' + it.uid + '"]');
+    if (el) {
+      el.classList.remove('trigger-pulse');
+      void el.offsetWidth;
+      el.classList.add('trigger-pulse');
+    }
+
+    if (def.type === 'weapon') {
+      BattleArena.heroLunge = 1;
+      const baseDmg = Math.round(def.dmg * mult * (1 + it.dmgBonus));
+      const isCrit = def.crit && Math.random() < def.crit;
+      const finalDmg = isCrit ? Math.round(baseDmg * 1.75) : baseDmg;
+
+      if (def.shots && def.shots > 1) {
+        SFX.bolt();
+        for (let s = 0; s < def.shots; s++) {
+          setTimeout(() => {
+            if (this.phase !== 'battle' || !this.enemy || this.enemy.hp <= 0) return;
+            BattleArena.spawnProjectile('bolt', heroX + 10, midY - 6 + s * 6, enemyX, midY, '#38bdf8', () => {
+              this.damageEnemy(finalDmg, isCrit);
+            });
+          }, s * 75 / this.speed);
+        }
+      } else if (def.burn) {
+        SFX.fire();
+        BattleArena.spawnProjectile('fire', heroX + 10, midY - 10, enemyX, midY - 4, '#f97316', () => {
+          this.damageEnemy(finalDmg, isCrit);
+          if (this.enemy) {
+            const b = Math.round(def.burn * mult);
+            this.enemy.burn += b;
+            BattleArena.spawnFloat(enemyX, midY - 34, 'Burn +' + b, '#fb923c');
+          }
+        });
+      } else if (def.poison) {
+        SFX.bolt();
+        BattleArena.spawnProjectile('poison', heroX + 10, midY, enemyX, midY, '#84cc16', () => {
+          this.damageEnemy(finalDmg, isCrit);
+          if (this.enemy) {
+            const p = Math.round(def.poison * mult);
+            this.enemy.poison += p;
+            BattleArena.spawnFloat(enemyX, midY - 34, 'Poison +' + p, '#a3e635');
+          }
+        });
+      } else if (def.stun) {
+        SFX.merge();
+        BattleArena.spawnEffect('lightning', enemyX, midY, '#38bdf8');
+        this.damageEnemy(finalDmg, isCrit);
+        if (this.enemy) {
+          this.enemy.cdTimer = Math.max(0, this.enemy.cdTimer - def.stun);
+          BattleArena.spawnFloat(enemyX, midY - 42, 'STUN', '#38bdf8');
+        }
+      } else {
+        SFX.slash();
+        BattleArena.spawnEffect('slash', enemyX - 6, midY - 4, isCrit ? '#ffd166' : '#f8fafc');
+        this.damageEnemy(finalDmg, isCrit);
+      }
+    } else if (def.type === 'defense') {
+      SFX.shield();
+      const blk = Math.round(def.block * mult * (1 + it.blockBonus));
+      this.hero.shield += blk;
+      BattleArena.spawnEffect('shield', heroX - 8, midY, '#38bdf8');
+      BattleArena.spawnFloat(heroX - 8, midY - 28, 'Shield +' + blk, '#38bdf8');
+      if (def.burn && this.enemy) {
+        const b = Math.round(def.burn * mult);
+        this.enemy.burn += b;
+        BattleArena.spawnFloat(enemyX, midY - 30, 'Burn +' + b, '#fb923c');
+      }
+    } else if (def.type === 'heal') {
+      SFX.heal();
+      const heal = Math.round(def.heal * mult);
+      this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + heal);
+      if (this.hero.poison > 0) this.hero.poison = Math.max(0, this.hero.poison - 1);
+      BattleArena.spawnEffect('heal', heroX - 8, midY, '#4ade80');
+      BattleArena.spawnFloat(heroX - 8, midY - 28, '+' + heal, '#4ade80');
+    }
+  },
+
+  damageEnemy(amount, isCrit = false) {
+    if (!this.enemy || this.phase !== 'battle') return;
+    const en = this.enemy;
+    let rem = amount;
+    if (en.shield > 0) {
+      const abs = Math.min(en.shield, rem);
+      en.shield -= abs;
+      rem -= abs;
+    }
+    if (rem > 0) en.hp = Math.max(0, en.hp - rem);
+    BattleArena.enemyFlash = 1;
+    BattleArena.spawnSparks(BattleArena.w * 0.75, BattleArena.h - 68, isCrit ? '#ffd166' : '#fb923c', isCrit ? 12 : 6);
+    BattleArena.spawnFloat(
+      BattleArena.w * 0.75 + (Math.random() - 0.5) * 20,
+      BattleArena.h - 92,
+      (isCrit ? 'CRIT! ' : '-') + amount,
+      isCrit ? '#ffd166' : '#fff',
+      isCrit
+    );
+    this.renderHud();
+    if (en.hp <= 0) this.onWaveWin();
+  },
+
+  damageHero(amount) {
+    if (this.phase !== 'battle') return;
+    let rem = amount;
+    if (this.hero.shield > 0) {
+      const abs = Math.min(this.hero.shield, rem);
+      this.hero.shield -= abs;
+      rem -= abs;
+    }
+    if (rem > 0) this.hero.hp = Math.max(0, this.hero.hp - rem);
+    BattleArena.heroFlash = 1;
+    SFX.hit();
+    BattleArena.spawnFloat(
+      BattleArena.w * 0.24 + (Math.random() - 0.5) * 16,
+      BattleArena.h - 92,
+      rem > 0 ? '-' + rem : 'BLOCK!',
+      rem > 0 ? '#f87171' : '#38bdf8'
+    );
+    this.renderHud();
+    if (this.hero.hp <= 0) this.onDefeat();
+  },
+
+  bankRunRewards() {
+    if (this.settled) return;
+    this.settled = true;
+    const leftover = this.gold;
+    this.save.gold += leftover + this.runBonus;
+    this.gold = 0;
+    writeSave(this.save);
+  },
+
+  onWaveWin() {
+    SFX.victory();
+    const rewardGold = this.enemy.gold;
+    const rewardBonus = this.enemy.bonus;
+    this.gold += rewardGold;
+    this.runBonus += rewardBonus;
+    this.save.gold += rewardBonus;
+    if (this.wave > this.save.bestWave) this.save.bestWave = this.wave;
+    writeSave(this.save);
+
+    const clearedWave = this.wave;
+    const unlockedNow = this.unlockAdjacentCells(2, true);
+    this.wave++;
+    this.hero.hp = this.hero.maxHp;
+    this.hero.shield = 0;
+    this.hero.poison = 0;
+    this.hero.burn = 0;
+    this.prepareWaveEnemy();
+    this.rollShop();
+
+    if (clearedWave === 10) {
+      this.phase = 'victory10';
+      this.renderAll();
+      this.showOverlay('victoryOverlay');
+      return;
+    }
+
+    this.phase = 'prep';
+    showToast('Wave ' + clearedWave + ' cleared! +' + rewardGold + ' Gold, +' + rewardBonus + ' Bonus Gold' + (unlockedNow ? ', unlocked ' + unlockedNow + ' slots' : ''));
+    this.renderAll();
+  },
+
+  onDefeat() {
+    SFX.defeat();
+    this.phase = 'over';
+    this.renderOverModal();
+    this.showOverlay('overOverlay');
+  },
+
+  loop(now) {
+    const rawDt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+    this.lastTime = now;
+
+    if (this.hitStop > 0) {
+      this.hitStop -= rawDt;
+    } else if (this.phase === 'battle' && this.enemy) {
+      const dt = rawDt * this.speed;
+      for (const it of this.items) {
+        const def = ITEM_DEFS[it.itemId];
+        if (!def.cd || def.cd <= 0) continue;
+        const effCd = def.cd / (1 + it.hasteBonus);
+        it.cdTimer += dt;
+        const pct = Math.min(100, (it.cdTimer / effCd) * 100);
+        const bar = document.querySelector('.placed-item[data-uid="' + it.uid + '"] .item-cd-fill');
+        if (bar) bar.style.height = pct.toFixed(1) + '%';
+        if (it.cdTimer >= effCd) {
+          it.cdTimer -= effCd;
+          this.triggerItemAction(it);
+          if (this.phase !== 'battle') break;
+        }
+      }
+
+      if (this.phase === 'battle' && this.enemy) {
+        this.enemy.cdTimer += dt;
+        if (this.enemy.cdTimer >= this.enemy.cd) {
+          this.enemy.cdTimer -= this.enemy.cd;
+          BattleArena.enemyLunge = 1;
+          this.damageHero(this.enemy.atk);
+          if (this.phase === 'battle' && this.enemy) {
+            if (this.enemy.block) this.enemy.shield += Math.round(this.enemy.block * 0.6);
+            if (this.enemy.poison) this.hero.poison += this.enemy.poison;
+            if (this.enemy.burn) this.hero.burn += this.enemy.burn;
+          }
+        }
+      }
+
+      if (this.phase === 'battle' && this.enemy) {
+        this.dotTimer += dt;
+        if (this.dotTimer >= 1.0) {
+          this.dotTimer -= 1.0;
+          if (this.enemy.poison > 0) {
+            this.damageEnemy(this.enemy.poison, false);
+            if (this.enemy) this.enemy.poison = Math.max(0, this.enemy.poison - 1);
+          }
+          if (this.phase === 'battle' && this.enemy && this.enemy.burn > 0) {
+            this.damageEnemy(this.enemy.burn, false);
+            if (this.enemy) this.enemy.burn = Math.max(0, this.enemy.burn - 1);
+          }
+          if (this.phase === 'battle' && this.hero.poison > 0) {
+            this.damageHero(this.hero.poison);
+            this.hero.poison = Math.max(0, this.hero.poison - 1);
+          }
+          if (this.phase === 'battle' && this.hero.burn > 0) {
+            this.damageHero(this.hero.burn);
+            this.hero.burn = Math.max(0, this.hero.burn - 1);
+          }
+        }
+      }
+    }
+
+    BattleArena.update(rawDt, { hero: this.hero, enemy: this.enemy });
+    requestAnimationFrame((t) => this.loop(t));
+  },
+
+  renderAll() {
+    this.renderHud();
+    this.renderShop();
+    this.renderDockMode();
+    this.renderInspector();
+    this.computeLayout();
+    this.renderGrid();
+    BattleArena.resize();
+  },
+
+  renderHud() {
+    const waveText = this.wave <= 10 ? ('Wave ' + this.wave + '/10') : ('Endless Wave ' + this.wave);
+    document.getElementById('hudWave').textContent = waveText;
+    document.getElementById('hudGold').textContent = this.gold;
+    document.getElementById('hudHp').textContent = Math.ceil(this.hero.hp) + '/' + this.hero.maxHp;
+    document.getElementById('hudShield').textContent = Math.ceil(this.hero.shield);
+    document.getElementById('arenaBadge').textContent =
+      this.phase === 'battle'
+        ? ('Fighting: ' + (this.enemy ? this.enemy.name : ''))
+        : ('Prep Phase. Next foe: ' + (this.enemy ? this.enemy.name : ''));
+    const spBtn = document.getElementById('btnSpeed');
+    spBtn.textContent = this.speed + 'x';
+    spBtn.classList.toggle('active', this.speed > 1);
+    document.getElementById('btnMute').textContent = SFX.muted ? 'Muted' : 'Sound';
+  },
+
+  renderGrid() {
+    const board = document.getElementById('gridBoard');
+    board.innerHTML = '';
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 5; c++) {
+        const div = document.createElement('div');
+        const unlocked = this.unlocked[r][c];
+        div.className = 'cell ' + (unlocked ? 'unlocked' : 'locked');
+        div.dataset.r = r;
+        div.dataset.c = c;
+        if (!unlocked) div.textContent = 'LOCK';
+        if (this.justUnlockedKeys && this.justUnlockedKeys.has(r + ',' + c)) {
+          div.classList.add('just-unlocked');
+        }
+        board.appendChild(div);
+      }
+    }
+
+    const layer = document.getElementById('itemsLayer');
+    layer.innerHTML = '';
+    const step = this.cellSize + this.cellGap;
+
+    for (const it of this.items) {
+      const cells = this.getItemCells(it.itemId, it.row, it.col, it.rot);
+      let minR = 9, minC = 9, maxR = 0, maxC = 0;
+      for (const [r, c] of cells) {
+        if (r < minR) minR = r; if (c < minC) minC = c;
+        if (r > maxR) maxR = r; if (c > maxC) maxC = c;
+      }
+      const el = document.createElement('div');
+      el.className = 'placed-item'
+        + (this.selectedUid === it.uid ? ' selected' : '')
+        + (it.justMerged ? ' merge-pop' : '');
+      el.dataset.uid = it.uid;
+      el.style.left = (minC * step) + 'px';
+      el.style.top = (minR * step) + 'px';
+      el.style.width = ((maxC - minC + 1) * this.cellSize + (maxC - minC) * this.cellGap) + 'px';
+      el.style.height = ((maxR - minR + 1) * this.cellSize + (maxR - minR) * this.cellGap) + 'px';
+      el.style.setProperty('--tier-color', TIER_COLORS[it.tier]);
+
+      for (const [r, c] of cells) {
+        const bg = document.createElement('div');
+        bg.className = 'item-cell-bg';
+        bg.style.left = ((c - minC) * step) + 'px';
+        bg.style.top = ((r - minR) * step) + 'px';
+        bg.style.width = this.cellSize + 'px';
+        bg.style.height = this.cellSize + 'px';
+        const cdFill = document.createElement('div');
+        cdFill.className = 'item-cd-fill';
+        bg.appendChild(cdFill);
+        el.appendChild(bg);
+      }
+
+      const iconBox = document.createElement('div');
+      iconBox.className = 'item-icon-center';
+      iconBox.style.inset = '0';
+      iconBox.innerHTML = renderItemSvg(it.itemId, Math.round(this.cellSize * 0.72));
+      el.appendChild(iconBox);
+
+      const pip = document.createElement('div');
+      pip.className = 'tier-pip';
+      pip.textContent = 'T' + it.tier;
+      el.appendChild(pip);
+
+      if (it.dmgBonus > 0 || it.hasteBonus > 0 || it.blockBonus > 0) {
+        const bp = document.createElement('div');
+        bp.className = 'buff-pip';
+        bp.textContent = it.dmgBonus > 0 ? ('+' + Math.round(it.dmgBonus * 100) + '%') : (it.hasteBonus > 0 ? 'Haste' : 'Block+');
+        el.appendChild(bp);
+      }
+
+      el.addEventListener('pointerdown', (e) => this.onPlacedPointerDown(e, it));
+      layer.appendChild(el);
+    }
+
+    this.renderResonanceLines();
+  },
+
+  getItemCenterPx(it) {
+    const cells = this.getItemCells(it.itemId, it.row, it.col, it.rot);
+    const step = this.cellSize + this.cellGap;
+    let sx = 0, sy = 0;
+    for (const [r, c] of cells) {
+      sx += c * step + this.cellSize / 2;
+      sy += r * step + this.cellSize / 2;
+    }
+    return { x: sx / cells.length, y: sy / cells.length };
+  },
+
+  renderResonanceLines() {
+    const svg = document.getElementById('resonanceSvg');
+    const size = 5 * this.cellSize + 4 * this.cellGap;
+    svg.setAttribute('viewBox', '0 0 ' + size + ' ' + size);
+    svg.innerHTML = '';
+    for (const link of this.resonances) {
+      const a = this.items.find(x => x.uid === link.fromUid);
+      const b = this.items.find(x => x.uid === link.toUid);
+      if (!a || !b) continue;
+      const p1 = this.getItemCenterPx(a);
+      const p2 = this.getItemCenterPx(b);
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', p1.x);
+      line.setAttribute('y1', p1.y);
+      line.setAttribute('x2', p2.x);
+      line.setAttribute('y2', p2.y);
+      line.setAttribute('stroke', link.color);
+      line.setAttribute('stroke-width', '2.6');
+      line.setAttribute('stroke-dasharray', '5 4');
+      line.setAttribute('stroke-linecap', 'round');
+      line.setAttribute('opacity', '0.82');
+      svg.appendChild(line);
+
+      const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      dot.setAttribute('cx', (p1.x + p2.x) / 2);
+      dot.setAttribute('cy', (p1.y + p2.y) / 2);
+      dot.setAttribute('r', '3.5');
+      dot.setAttribute('fill', link.color);
+      svg.appendChild(dot);
+    }
+  },
+
+  renderInspector() {
+    const titleEl = document.getElementById('inspTitle');
+    const descEl = document.getElementById('inspDesc');
+    const actEl = document.getElementById('inspActions');
+    const it = this.items.find(x => x.uid === this.selectedUid);
+    if (!it) {
+      titleEl.innerHTML = '<span style="color:var(--amber-glow)">ForgeBox Tips</span>';
+      descEl.textContent = 'Drag matching same-tier gear to merge. Select an item to rotate (R) or sell.';
+      actEl.innerHTML = '';
+      return;
+    }
+    const def = ITEM_DEFS[it.itemId];
+    const mult = TIER_MULT[it.tier];
+    const stats = [];
+    if (def.dmg) stats.push('DMG ' + Math.round(def.dmg * mult * (1 + it.dmgBonus)));
+    if (def.block) stats.push('Block ' + Math.round(def.block * mult * (1 + it.blockBonus)));
+    if (def.heal) stats.push('Heal ' + Math.round(def.heal * mult));
+    if (def.cd) stats.push('CD ' + (def.cd / (1 + it.hasteBonus)).toFixed(1) + 's');
+    if (it.dmgBonus > 0) stats.push('Resonance DMG +' + Math.round(it.dmgBonus * 100) + '%');
+    if (it.hasteBonus > 0) stats.push('Resonance Haste +' + Math.round(it.hasteBonus * 100) + '%');
+    titleEl.innerHTML = '<span style="color:' + TIER_COLORS[it.tier] + '">' + def.name + ' · Tier ' + it.tier + ' ' + TIER_NAMES[it.tier] + '</span>';
+    descEl.textContent = stats.length ? stats.join(' · ') : def.desc;
+
+    if (this.phase === 'prep') {
+      const sellVal = this.sellValue(it);
+      actEl.innerHTML = '<button class="mini-btn rot" id="btnInspRot">Rotate</button><button class="mini-btn sell" id="btnInspSell">Sell +' + sellVal + ' Gold</button>';
+      document.getElementById('btnInspRot').onclick = () => this.rotateSelected();
+      document.getElementById('btnInspSell').onclick = () => this.sellSelected();
+    } else {
+      actEl.innerHTML = '';
+    }
+  },
+
+  renderShop() {
+    const row = document.getElementById('shopRow');
+    row.innerHTML = '';
+    this.shop.forEach((s, idx) => {
+      const card = document.createElement('div');
+      const def = ITEM_DEFS[s.itemId];
+      const canMerge = !s.sold && s.tier < 5 && this.items.some(x => x.itemId === s.itemId && x.tier === s.tier);
+      card.className = 'shop-card'
+        + (s.sold ? ' sold' : '')
+        + (!s.sold && this.gold < s.price ? ' cant-afford' : '')
+        + (canMerge ? ' merge-hint' : '');
+      card.dataset.shopIdx = idx;
+
+      if (s.sold) {
+        card.innerHTML = '<span style="font-size:11px;color:var(--text-dim)">Sold Out</span>';
+      } else {
+        const bounds = getShapeBounds(def.shape);
+        let miniHtml = '<div class="shape-mini" style="grid-template-columns:repeat(' + bounds.cols + ',5px)">';
+        for (let r = 0; r < bounds.rows; r++) {
+          for (let c = 0; c < bounds.cols; c++) {
+            const on = def.shape.some(([sr, sc]) => sr === r && sc === c);
+            miniHtml += '<span class="shape-dot' + (on ? ' on' : '') + '"></span>';
+          }
+        }
+        miniHtml += '</div>';
+
+        card.innerHTML =
+          '<div class="shop-top"><span class="shop-name" style="color:' + TIER_COLORS[s.tier] + '">' + def.name + (s.tier > 1 ? ' T' + s.tier : '') + '</span>' + miniHtml + '</div>' +
+          '<div class="shop-mid">' + renderItemSvg(s.itemId, 30) + '<span class="shop-price">' + (canMerge ? 'Merge ' : '') + s.price + ' Gold</span></div>';
+        card.addEventListener('pointerdown', (e) => this.onShopPointerDown(e, idx));
+      }
+      row.appendChild(card);
+    });
+
+    const lockedLeft = this.countLockedCells();
+    const unlockBtn = document.getElementById('btnUnlockSlots');
+    unlockBtn.disabled = lockedLeft <= 0 || this.phase !== 'prep' || this.gold < 8;
+    unlockBtn.textContent = lockedLeft > 0 ? 'Unlock 2' : 'Grid Open';
+  },
+
+  renderDockMode() {
+    const isBattle = this.phase === 'battle';
+    document.getElementById('prepControls').style.display = isBattle ? 'none' : 'flex';
+    document.getElementById('battleBar').classList.toggle('show', isBattle);
+    document.getElementById('sellZone').style.opacity = isBattle ? '0.4' : '1';
+    const rightDock = document.querySelector('.right-dock');
+    rightDock.style.display = (isBattle && !this.isLandscape()) ? 'none' : 'flex';
+    if (isBattle) {
+      document.getElementById('battleBarText').textContent = this.resonances.length + ' resonance links active. Gear is firing automatically...';
+    }
+  },
+
+  onPlacedPointerDown(e, it) {
+    if (this.phase !== 'prep') return;
+    e.preventDefault();
+    this.drag = {
+      source: 'grid',
+      uid: it.uid,
+      itemId: it.itemId,
+      tier: it.tier,
+      rot: it.rot,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      pointerId: e.pointerId
+    };
+    this.lastPointerX = e.clientX;
+    this.lastPointerY = e.clientY;
+    window.addEventListener('pointermove', this._onMove);
+    window.addEventListener('pointerup', this._onUp);
+    window.addEventListener('pointercancel', this._onUp);
+  },
+
+  onShopPointerDown(e, idx) {
+    if (this.phase !== 'prep') return;
+    const s = this.shop[idx];
+    if (!s || s.sold) return;
+    e.preventDefault();
+    this.drag = {
+      source: 'shop',
+      shopIdx: idx,
+      itemId: s.itemId,
+      tier: s.tier,
+      rot: 0,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      pointerId: e.pointerId
+    };
+    this.lastPointerX = e.clientX;
+    this.lastPointerY = e.clientY;
+    window.addEventListener('pointermove', this._onMove);
+    window.addEventListener('pointerup', this._onUp);
+    window.addEventListener('pointercancel', this._onUp);
+  },
+
+  showGhost(x, y) {
+    const d = this.drag;
+    if (!d) return;
+    const ghost = document.getElementById('dragGhost');
+    const shape = rotateShape(ITEM_DEFS[d.itemId].shape, d.rot);
+    const bounds = getShapeBounds(shape);
+    const step = this.cellSize + this.cellGap;
+    ghost.style.display = 'block';
+    ghost.style.left = x + 'px';
+    ghost.style.top = y + 'px';
+    ghost.style.width = (bounds.cols * this.cellSize + (bounds.cols - 1) * this.cellGap) + 'px';
+    ghost.style.height = (bounds.rows * this.cellSize + (bounds.rows - 1) * this.cellGap) + 'px';
+    let html = '';
+    for (const [r, c] of shape) {
+      html += '<div class="item-cell-bg" style="--tier-color:' + TIER_COLORS[d.tier] + ';left:' + (c * step) + 'px;top:' + (r * step) + 'px;width:' + this.cellSize + 'px;height:' + this.cellSize + 'px"></div>';
+    }
+    html += '<div class="item-icon-center" style="inset:0">' + renderItemSvg(d.itemId, Math.round(this.cellSize * 0.72)) + '</div>';
+    ghost.innerHTML = html;
+  },
+
+  overSellZone(clientX, clientY) {
+    const zone = document.getElementById('sellZone');
+    const rect = zone.getBoundingClientRect();
+    return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+  },
+
+  getGridDropTarget(clientX, clientY, d = this.drag) {
+    if (!d) return null;
+    const board = document.getElementById('gridBoard');
+    const rect = board.getBoundingClientRect();
+    const step = this.cellSize + this.cellGap;
+    const shape = rotateShape(ITEM_DEFS[d.itemId].shape, d.rot);
+    const bounds = getShapeBounds(shape);
+    const px = clientX - rect.left - ((bounds.cols * this.cellSize + (bounds.cols - 1) * this.cellGap) / 2) + this.cellSize / 2;
+    const py = clientY - rect.top - ((bounds.rows * this.cellSize + (bounds.rows - 1) * this.cellGap) / 2) + this.cellSize / 2;
+    const col = Math.round(px / step);
+    const row = Math.round(py / step);
+    const ignoreUid = d.source === 'grid' ? d.uid : null;
+    const cells = this.getItemCells(d.itemId, row, col, d.rot);
+    const inAny = cells.some(([r, c]) => r >= 0 && r < 5 && c >= 0 && c < 5);
+    if (!inAny) return null;
+
+    const mergeTarget = this.findMergeTarget(d.itemId, d.tier, row, col, d.rot, ignoreUid);
+    if (mergeTarget) return { kind: 'merge', target: mergeTarget, cells };
+    if (this.canPlace(d.itemId, row, col, d.rot, ignoreUid)) return { kind: 'place', row, col, rot: d.rot, cells };
+    return { kind: 'bad', cells };
+  },
+
+  clearPreviews() {
+    document.querySelectorAll('.cell.preview-valid,.cell.preview-merge,.cell.preview-bad')
+      .forEach(c => c.classList.remove('preview-valid', 'preview-merge', 'preview-bad'));
+    document.getElementById('sellZone').classList.remove('hot');
+  },
+
+  handleMove(e) {
+    const d = this.drag;
+    if (!d) return;
+    this.lastPointerX = e.clientX;
+    this.lastPointerY = e.clientY;
+    const dist = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
+    if (!d.active && dist > 8) {
+      d.active = true;
+      if (d.source === 'grid') {
+        const srcEl = document.querySelector('.placed-item[data-uid="' + d.uid + '"]');
+        if (srcEl) srcEl.classList.add('dragging-src');
+      }
+    }
+    if (!d.active) return;
+    this.showGhost(e.clientX, e.clientY);
+    this.clearPreviews();
+    if (d.source === 'grid' && this.overSellZone(e.clientX, e.clientY)) {
+      document.getElementById('sellZone').classList.add('hot');
+      return;
+    }
+    const drop = this.getGridDropTarget(e.clientX, e.clientY);
+    if (!drop) return;
+    const cls = drop.kind === 'merge' ? 'preview-merge' : (drop.kind === 'place' ? 'preview-valid' : 'preview-bad');
+    for (const [r, c] of drop.cells) {
+      const cell = document.querySelector('.cell[data-r="' + r + '"][data-c="' + c + '"]');
+      if (cell) cell.classList.add(cls);
+    }
+  },
+
+  handleUp(e) {
+    window.removeEventListener('pointermove', this._onMove);
+    window.removeEventListener('pointerup', this._onUp);
+    window.removeEventListener('pointercancel', this._onUp);
+    const d = this.drag;
+    this.drag = null;
+    document.getElementById('dragGhost').style.display = 'none';
+    this.clearPreviews();
+    if (!d) return;
+
+    if (!d.active) {
+      if (d.source === 'grid') {
+        if (this.selectedUid === d.uid) {
+          this.rotateSelected();
+        } else {
+          this.selectedUid = d.uid;
+          this.renderGrid();
+          this.renderInspector();
+        }
+      } else if (d.source === 'shop') {
+        this.buyShopSlot(d.shopIdx, null);
+      }
+      return;
+    }
+
+    if (d.source === 'grid' && this.overSellZone(e.clientX, e.clientY)) {
+      this.sellItem(d.uid);
+      return;
+    }
+
+    const drop = this.getGridDropTarget(e.clientX, e.clientY, d);
+    if (d.source === 'shop') {
+      if (drop && (drop.kind === 'merge' || drop.kind === 'place')) {
+        this.buyShopSlot(d.shopIdx, drop);
+      } else {
+        this.renderGrid();
+      }
+    } else if (d.source === 'grid') {
+      const it = this.items.find(x => x.uid === d.uid);
+      if (it && drop && drop.kind === 'merge') {
+        this.performMerge(drop.target, it.uid);
+      } else if (it && drop && drop.kind === 'place') {
+        it.row = drop.row;
+        it.col = drop.col;
+        it.rot = drop.rot;
+        this.selectedUid = it.uid;
+        SFX.anvil();
+        this.recomputeResonance();
+        this.renderAll();
+      } else {
+        this.renderGrid();
+      }
+    }
+  },
+
+  showOverlay(id) {
+    this.hideAllOverlays();
+    document.getElementById(id).classList.add('show');
+  },
+  hideAllOverlays() {
+    document.querySelectorAll('.overlay').forEach(o => o.classList.remove('show'));
+  },
+
+  renderOverModal() {
+    document.getElementById('overWave').textContent = 'Wave ' + this.wave;
+    document.getElementById('overMerges').textContent = String(this.merges);
+    document.getElementById('overTier').textContent = 'Tier ' + this.maxTier;
+    document.getElementById('overGold').textContent = '+' + (this.runBonus + this.gold);
+    const revBtn = document.getElementById('btnGoldRevive');
+    const canRevive = !this.reviveUsed && (this.save.gold + this.gold + this.runBonus) >= 12;
+    revBtn.style.display = this.reviveUsed ? 'none' : 'inline-flex';
+    revBtn.disabled = !canRevive;
+    revBtn.textContent = canRevive ? 'Revive and Retry Wave (12 Gold)' : 'Need 12 Gold to Revive';
+  },
+
+  renderWorkshop() {
+    document.getElementById('wsGold').textContent = this.save.gold;
+    const list = document.getElementById('wsList');
+    list.innerHTML = '';
+    for (const u of UPGRADE_DEFS) {
+      const lv = this.save.upg[u.id] || 0;
+      const cost = u.baseCost + lv * u.step;
+      const isMax = lv >= u.max;
+      const row = document.createElement('div');
+      row.className = 'upg-row';
+      row.innerHTML =
+        '<div><div class="upg-name">' + u.name + ' <span style="color:var(--amber-glow)">Lv.' + lv + '/' + u.max + '</span></div>' +
+        '<div class="upg-sub">' + u.desc + '</div></div>' +
+        '<button class="upg-btn" data-upg="' + u.id + '"' + (isMax || this.save.gold < cost ? ' disabled' : '') + '>' +
+        (isMax ? 'Maxed' : (cost + ' Gold')) + '</button>';
+      row.querySelector('button').onclick = () => {
+        if (isMax || this.save.gold < cost) return;
+        this.save.gold -= cost;
+        this.save.upg[u.id] = lv + 1;
+        writeSave(this.save);
+        SFX.merge();
+        this.renderWorkshop();
+        this.renderHud();
+        showToast('Workshop upgrade: ' + u.name + ' Lv.' + (lv + 1));
+      };
+      list.appendChild(row);
+    }
+  },
+
+  bindUI() {
+    this._onMove = (e) => this.handleMove(e);
+    this._onUp = (e) => this.handleUp(e);
+
+    document.getElementById('btnStartGame').onclick = () => {
+      SFX.anvil();
+      this.initNewRun(true);
+    };
+    document.getElementById('btnMenuWorkshop').onclick = () => {
+      this.renderWorkshop();
+      this.showOverlay('workshopOverlay');
+    };
+    document.getElementById('btnHudWorkshop').onclick = () => {
+      this.renderWorkshop();
+      this.showOverlay('workshopOverlay');
+    };
+    document.getElementById('btnCloseWorkshop').onclick = () => {
+      if (this.phase === 'menu') this.showOverlay('menuOverlay');
+      else if (this.phase === 'over') this.showOverlay('overOverlay');
+      else this.hideAllOverlays();
+    };
+    document.getElementById('btnSpeed').onclick = () => {
+      this.speed = this.speed === 1 ? 2 : 1;
+      this.renderHud();
+    };
+    document.getElementById('btnMute').onclick = () => {
+      SFX.muted = !SFX.muted;
+      this.renderHud();
+    };
+    document.getElementById('btnRefresh').onclick = () => {
+      if (this.phase !== 'prep') return;
+      if (this.gold < 2) { showToast('Need 2 Gold to reroll'); return; }
+      this.gold -= 2;
+      this.rollShop();
+      SFX.coin();
+      this.renderAll();
+    };
+    document.getElementById('btnUnlockSlots').onclick = () => {
+      if (this.phase !== 'prep' || this.countLockedCells() <= 0) return;
+      if (this.gold < 8) { showToast('Need 8 Gold to unlock slots'); return; }
+      this.gold -= 8;
+      const n = this.unlockAdjacentCells(2, true);
+      SFX.merge();
+      showToast('ForgeBox expanded. Unlocked ' + n + ' slots.');
+      this.renderAll();
+    };
+    document.getElementById('btnBattle').onclick = () => this.startBattle();
+
+    document.getElementById('btnGoldRevive').onclick = () => {
+      if (this.reviveUsed) return;
+      const pool = this.save.gold + this.gold + this.runBonus;
+      if (pool < 12) { showToast('Need 12 Gold to revive'); return; }
+      let need = 12;
+      const fromRun = Math.min(this.gold, need);
+      this.gold -= fromRun;
+      need -= fromRun;
+      if (need > 0) {
+        const fromBonus = Math.min(this.runBonus, need);
+        this.runBonus -= fromBonus;
+        need -= fromBonus;
+      }
+      if (need > 0) {
+        this.save.gold -= need;
+        writeSave(this.save);
+      }
+      this.reviveUsed = true;
+      this.hideAllOverlays();
+      this.phase = 'prep';
+      this.hero.hp = this.hero.maxHp;
+      this.hero.shield = 0;
+      this.hero.poison = 0;
+      this.hero.burn = 0;
+      this.prepareWaveEnemy();
+      SFX.heal();
+      showToast('Revived at full HP. Retry Wave ' + this.wave);
+      this.renderAll();
+    };
+
+    document.getElementById('btnOverWorkshop').onclick = () => {
+      this.bankRunRewards();
+      this.renderWorkshop();
+      this.showOverlay('workshopOverlay');
+    };
+    document.getElementById('btnRestart').onclick = () => {
+      this.bankRunRewards();
+      SFX.anvil();
+      this.initNewRun(true);
+    };
+    document.getElementById('btnEndless').onclick = () => {
+      this.hideAllOverlays();
+      this.phase = 'prep';
+      SFX.victory();
+      showToast('Endless forging begins. Wave 11 incoming.');
+      this.renderAll();
+    };
+    document.getElementById('btnVictorySettle').onclick = () => {
+      this.phase = 'over';
+      this.bankRunRewards();
+      this.renderOverModal();
+      this.showOverlay('overOverlay');
+    };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'r' || e.key === 'R') {
+        if (this.drag && this.drag.active) {
+          this.drag.rot = (this.drag.rot + 1) % 4;
+          this.showGhost(this.lastPointerX, this.lastPointerY);
+        } else {
+          this.rotateSelected();
+        }
+      }
+    });
+  }
+};
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2300);
+}
+
+window.__GAME__ = Game;
+window.addEventListener('DOMContentLoaded', () => Game.init());
+</script>
+</body>
+</html>
